@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Tic-Tac-Toe — Player vs Computer</title>
+  <style>
+    :root{--bg:#071427;--muted:#9fb0c8;--accent:#06b6d4;--accent2:#7c3aed}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#041021,#07152a);font-family:system-ui,Arial;color:#eaf4ff}
+    .wrap{width:min(720px,96%);padding:18px;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));display:grid;grid-template-columns:1fr 260px;gap:16px}
+    h1{font-size:18px;margin:0 0 8px}
+    .board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.01)}
+    .cell{height:110px;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:700;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.005));cursor:pointer;user-select:none;transition:transform .12s}
+    .cell:hover{transform:translateY(-4px)}
+    .disabled{cursor:not-allowed;opacity:0.8}
+    .panel{padding:12px;background:linear-gradient(180deg,#061226,#07172a);border-radius:10px;display:flex;flex-direction:column;gap:10px}
+    .row{display:flex;gap:8px;align-items:center}
+    .btn{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:var(--muted);cursor:pointer}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#041226;border:none}
+    .small{font-size:13px;color:var(--muted)}
+    .score{display:flex;gap:8px}
+    .score .item{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;min-width:70px;text-align:center}
+    .winning{background:linear-gradient(90deg,rgba(16,185,129,0.12),rgba(16,185,129,0.06))}
+    @media (max-width:820px){.wrap{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section>
+      <h1>Tic-Tac-Toe — You vs Computer</h1>
+      <div class="panel" style="margin-bottom:12px">
+        <div class="row"><div class="small">Your symbol:</div>
+          <button id="chooseX" class="btn primary">Play as X</button>
+          <button id="chooseO" class="btn">Play as O</button>
+          <div style="flex:1"></div>
+          <div class="small">Difficulty:</div>
+          <button data-diff="easy" class="btn">Easy</button>
+          <button data-diff="unbeatable" class="btn primary">Unbeatable</button>
+        </div>
+        <div class="row">
+          <div class="small">Turn: <strong id="turnDisplay">—</strong></div>
+          <div style="flex:1"></div>
+          <button id="restart" class="btn">Restart</button>
+          <button id="resetScore" class="btn">Reset Scores</button>
+        </div>
+      </div>
+
+      <div id="board" class="board" aria-label="Tic tac toe board"></div>
+
+      <div style="margin-top:10px" class="small">Keyboard: use keys 1-9 (numpad layout). Press <strong>R</strong> to restart.</div>
+    </section>
+
+    <aside class="panel">
+      <div class="small">Scores</div>
+      <div class="score">
+        <div class="item">You<br><span id="scoreHuman">0</span></div>
+        <div class="item">Computer<br><span id="scoreAI">0</span></div>
+        <div class="item">Draws<br><span id="scoreDraw">0</span></div>
+      </div>
+
+      <div style="margin-top:8px" class="small">Quick tips</div>
+      <ul style="margin:6px 0 0 16px;color:var(--muted)">
+        <li>Center is strong first move.</li>
+        <li>Try to create forks (two threats).</li>
+      </ul>
+      <div style="flex:1"></div>
+      <div class="small">Built with plain JS — plays locally</div>
+    </aside>
+  </main>
+
+  <script>
+    // Elements
+    const boardEl = document.getElementById('board');
+    const turnDisplay = document.getElementById('turnDisplay');
+    const scoreHuman = document.getElementById('scoreHuman');
+    const scoreAI = document.getElementById('scoreAI');
+    const scoreDraw = document.getElementById('scoreDraw');
+    const chooseX = document.getElementById('chooseX');
+    const chooseO = document.getElementById('chooseO');
+    const restartBtn = document.getElementById('restart');
+    const resetScoreBtn = document.getElementById('resetScore');
+
+    // Game state
+    let board = Array(9).fill('');
+    const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    let human = 'X';
+    let ai = 'O';
+    let current = 'X';
+    let playing = true;
+    let difficulty = 'unbeatable'; // 'easy' or 'unbeatable'
+    let scores = {human:0, ai:0, draw:0};
+
+    // init UI
+    function init(){
+      boardEl.innerHTML = '';
+      for(let i=0;i<9;i++){
+        const c = document.createElement('div');
+        c.className = 'cell';
+        c.dataset.i = i;
+        c.addEventListener('click', onCell);
+        c.tabIndex = 0;
+        boardEl.appendChild(c);
+      }
+      updateTurnDisplay();
+      render();
+    }
+
+    function onCell(e){
+      const i = Number(e.currentTarget.dataset.i);
+      if(!playing || board[i]) return;
+      if(current !== human){ return; } // only human moves on their turn
+      makeMove(i, human);
+      if(playing && current === ai){ // AI should respond
+        setTimeout(aiMove, 220);
+      }
+    }
+
+    function makeMove(i, player){
+      if(board[i] || !playing) return false;
+      board[i] = player;
+      render();
+      const res = checkWinner(board);
+      if(res){
+        finish(res);
+        return true;
+      }
+      current = (player === 'X') ? 'O' : 'X';
+      updateTurnDisplay();
+      return true;
+    }
+
+    function render(){
+      [...boardEl.children].forEach((cell, idx) => {
+        cell.textContent = board[idx];
+        cell.classList.toggle('disabled', !!board[idx] || !playing);
+        cell.classList.remove('winning');
+      });
+      // highlight winning combo if ended
+      const res = checkWinner(board);
+      if(res && res.winner !== 'draw'){
+        res.combo.forEach(i => boardEl.children[i].classList.add('winning'));
+      }
+    }
+
+    // returns {winner:'X'|'O'|'draw', combo:[] } or null
+    function checkWinner(bd){
+      for(const combo of wins){
+        const [a,b,c] = combo;
+        if(bd[a] && bd[a] === bd[b] && bd[a] === bd[c]) return {winner: bd[a], combo};
+      }
+      if(bd.every(Boolean)) return {winner:'draw'};
+      return null;
+    }
+
+    function finish(result){
+      playing = false;
+      if(result.winner === 'draw'){
+        scores.draw++;
+        scoreDraw.textContent = scores.draw;
+        turnDisplay.textContent = 'Draw';
+      } else if(result.winner === human){
+        scores.human++;
+        scoreHuman.textContent = scores.human;
+        turnDisplay.textContent = 'You win!';
+      } else {
+        scores.ai++;
+        scoreAI.textContent = scores.ai;
+        turnDisplay.textContent = 'Computer wins';
+      }
+      render();
+    }
+
+    // AI move
+    function aiMove(){
+      if(!playing) return;
+      let idx;
+      const empties = board.map((v,i)=> v ? null : i).filter(v=>v!==null);
+      if(difficulty === 'easy'){
+        idx = empties[Math.floor(Math.random()*empties.length)];
+      } else {
+        idx = bestMove(board.slice(), ai);
+      }
+      makeMove(idx, ai);
+    }
+
+    // Minimax with alpha-beta
+    function bestMove(bd, player){
+      const empties = bd.map((v,i)=> v ? null : i).filter(v=>v!==null);
+      if(empties.length === 9){
+        // if AI plays first, pick center for stronger play
+        return 4;
+      }
+      let bestScore = -Infinity;
+      let move = empties[0];
+      for(const i of empties){
+        bd[i] = player;
+        const score = minimax(bd, switchPlayer(player), false, -Infinity, Infinity);
+        bd[i] = '';
+        if(score > bestScore){ bestScore = score; move = i; }
+      }
+      return move;
+    }
+
+    function minimax(bd, player, isMax, alpha, beta){
+      const res = checkWinner(bd);
+      if(res){
+        if(res.winner === 'draw') return 0;
+        return (res.winner === ai) ? 10 : -10;
+      }
+      const empties = bd.map((v,i)=> v ? null : i).filter(v=>v!==null);
+      if(isMax){
+        let maxEval = -Infinity;
+        for(const i of empties){
+          bd[i] = player;
+          const evalScore = minimax(bd, switchPlayer(player), false, alpha, beta);
+          bd[i] = '';
+          maxEval = Math.max(maxEval, evalScore);
+          alpha = Math.max(alpha, evalScore);
+          if(beta <= alpha) break;
+        }
+        return maxEval;
+      } else {
+        let minEval = Infinity;
+        for(const i of empties){
+          bd[i] = player;
+          const evalScore = minimax(bd, switchPlayer(player), true, alpha, beta);
+          bd[i] = '';
+          minEval = Math.min(minEval, evalScore);
+          beta = Math.min(beta, evalScore);
+          if(beta <= alpha) break;
+        }
+        return minEval;
+      }
+    }
+
+    function switchPlayer(p){ return p === 'X' ? 'O' : 'X'; }
+
+    // Controls
+    chooseX.addEventListener('click', ()=>{
+      human = 'X'; ai = 'O'; chooseX.classList.add('primary'); chooseO.classList.remove('primary');
+      startNew(true);
+    });
+    chooseO.addEventListener('click', ()=>{
+      human = 'O'; ai = 'X'; chooseO.classList.add('primary'); chooseX.classList.remove('primary');
+      startNew(true);
+    });
+
+    document.querySelectorAll('[data-diff]').forEach(btn=>{
+      btn.addEventListener('click', e=>{
+        difficulty = e.currentTarget.dataset.diff;
+        document.querySelectorAll('[data-diff]').forEach(b=>b.classList.remove('primary'));
+        e.currentTarget.classList.add('primary');
+      });
+    });
+
+    restartBtn.addEventListener('click', ()=> startNew(false));
+    resetScoreBtn.addEventListener('click', ()=>{ scores = {human:0,ai:0,draw:0}; scoreHuman.textContent='0'; scoreAI.textContent='0'; scoreDraw.textContent='0'; startNew(true); });
+
+    // keyboard mapping (numpad layout)
+    const keyMap = {'1':6,'2':7,'3':8,'4':3,'5':4,'6':5,'7':0,'8':1,'9':2};
+    window.addEventListener('keydown', e=>{
+      if(e.key >= '1' && e.key <= '9'){
+        const idx = keyMap[e.key];
+        const cell = boardEl.children[idx];
+        if(cell) cell.click();
+      }
+      if(e.key === 'r' || e.key === 'R') startNew(false);
+    });
+
+    function updateTurnDisplay(){ turnDisplay.textContent = (playing ? (current === human ? 'Your turn ('+human+')' : 'Computer\'s turn ('+ai+')') : '—'); }
+
+    function startNew(keepScores){
+      board = Array(9).fill('');
+      playing = true;
+      // current starts as X (standard). If human is O and AI is X, AI moves first.
+      current = 'X';
+      updateTurnDisplay();
+      render();
+      // if AI plays first, let it move
+      if(current === ai){
+        setTimeout(aiMove, 220);
+      }
+    }
+
+    // initial setup
+    // default: human X, unbeatable AI
+    chooseX.classList.add('primary');
+    document.querySelector('[data-diff="unbeatable"]').classList.add('primary');
+    init();
+    startNew(true);
+  </script>
+</body>
+</html>
